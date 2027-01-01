@@ -1,48 +1,106 @@
 package com.example.hooligan
 
+import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.hooligan.data.ExpenseCsvExporter
 import com.example.hooligan.data.ExpenseRepository
+import com.example.hooligan.data.ExportResult
+import com.example.hooligan.data.SettingsRepository
+import com.example.hooligan.data.ThemeMode
+import com.example.hooligan.data.UserSettings
+import com.example.hooligan.data.local.ExpenseDatabase
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.YearMonth
 
-sealed interface ExpenseUiState {
-    data object Loading : ExpenseUiState
-    data class Success(val expenses: List<Expense>) : ExpenseUiState
-    data class Error(val message: String) : ExpenseUiState
+data class ExpenseDashboardUiState(
+    val expenses: List<Expense> = emptyList(),
+    val settings: UserSettings = UserSettings(),
+    val isSyncing: Boolean = false,
+    val syncError: Boolean = false,
+    val isExporting: Boolean = false
+) {
+    val currentMonth: YearMonth
+        get() = YearMonth.now()
+
+    val thisMonthExpenses: List<Expense>
+        get() = expenses.filter { YearMonth.from(it.date) == currentMonth }
+
+    // Computed from every expense in this month regardless of category filter (never stored)
+    val thisMonthTotalUsd: Double
+        get() = thisMonthExpenses.sumOf { expense ->
+            if (expense.currency.equals("USD", ignoreCase = true)) {
+                expense.amount
+            } else {
+                expense.amount / USD_TO_KHR_RATE.toDouble()
+            }
+        }
+
+    // Derived value: budget minus this month's total of every expense (never stored)
+    val budgetLeftUsd: Double
+        get() = settings.monthlyBudgetUsd - thisMonthTotalUsd
+
+    val isOverBudget: Boolean
+        get() = budgetLeftUsd < 0.0
 }
 
 class ExpenseViewModel(
-    private val repository: ExpenseRepository = ExpenseRepository()
+    private val repository: ExpenseRepository,
+    private val settingsRepository: SettingsRepository,
+    private val csvExporter: ExpenseCsvExporter
 ) : ViewModel() {
 
     private val logTag = "ExpenseViewModel"
 
-    private val _uiState = MutableStateFlow<ExpenseUiState>(ExpenseUiState.Loading)
-    val uiState: StateFlow<ExpenseUiState> = _uiState.asStateFlow()
+    private val _isSyncing = MutableStateFlow(false)
+    private val _syncError = MutableStateFlow(false)
+    private val _isExporting = MutableStateFlow(false)
+
+    val uiState: StateFlow<ExpenseDashboardUiState> = combine(
+        repository.expenses,
+        settingsRepository.settings,
+        _isSyncing,
+        _syncError,
+        _isExporting
+    ) { expenses, settings, isSyncing, syncError, isExporting ->
+        ExpenseDashboardUiState(
+            expenses = expenses,
+            settings = settings,
+            isSyncing = isSyncing,
+            syncError = syncError,
+            isExporting = isExporting
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = ExpenseDashboardUiState()
+    )
 
     init {
-        loadExpenses()
+        refreshExpenses()
     }
 
-    fun loadExpenses() {
+    fun refreshExpenses() {
         viewModelScope.launch {
-            _uiState.value = ExpenseUiState.Loading
+            _isSyncing.value = true
+            _syncError.value = false
             try {
-                val expenses = repository.getExpenses()
-                _uiState.value = ExpenseUiState.Success(expenses)
+                repository.refreshExpenses()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(logTag, "Failed to load expenses", e)
-                _uiState.value = ExpenseUiState.Error(
-                    e.localizedMessage ?: "Something went wrong"
-                )
+                Log.e(logTag, "Failed to refresh expenses from API; keeping Room data", e)
+                _syncError.value = true
+            } finally {
+                _isSyncing.value = false
             }
         }
     }
@@ -54,14 +112,7 @@ class ExpenseViewModel(
         viewModelScope.launch {
             try {
                 val created = repository.addExpense(expense)
-                _uiState.update { state ->
-                    if (state is ExpenseUiState.Success) {
-                        state.copy(expenses = listOf(created) + state.expenses)
-                    } else {
-                        state
-                    }
-                }
-                Log.d(logTag, "Expense added: ID=${created.id}")
+                Log.d(logTag, "Expense added to API and saved in Room: ID=${created.id}")
                 onComplete(true)
             } catch (e: CancellationException) {
                 throw e
@@ -79,18 +130,7 @@ class ExpenseViewModel(
         viewModelScope.launch {
             try {
                 val updated = repository.updateExpense(expense)
-                _uiState.update { state ->
-                    if (state is ExpenseUiState.Success) {
-                        state.copy(
-                            expenses = state.expenses.map {
-                                if (it.id == updated.id) updated else it
-                            }
-                        )
-                    } else {
-                        state
-                    }
-                }
-                Log.d(logTag, "Expense updated: ID=${updated.id}")
+                Log.d(logTag, "Expense updated in API and saved in Room: ID=${updated.id}")
                 onComplete(true)
             } catch (e: CancellationException) {
                 throw e
@@ -103,25 +143,14 @@ class ExpenseViewModel(
 
     fun deleteExpense(
         expense: Expense,
-        onDeleted: (removedIndex: Int) -> Unit = {},
+        onDeleted: () -> Unit = {},
         onError: () -> Unit = {}
     ) {
-        val currentExpenses = (_uiState.value as? ExpenseUiState.Success)?.expenses ?: return
-        val removedIndex = currentExpenses.indexOfFirst { it.id == expense.id }
-        if (removedIndex == -1) return
-
         viewModelScope.launch {
             try {
                 repository.deleteExpense(expense.id)
-                _uiState.update { state ->
-                    if (state is ExpenseUiState.Success) {
-                        state.copy(expenses = state.expenses.filterNot { it.id == expense.id })
-                    } else {
-                        state
-                    }
-                }
-                Log.d(logTag, "Expense deleted: ID=${expense.id}")
-                onDeleted(removedIndex)
+                Log.d(logTag, "Expense deleted from API and Room: ID=${expense.id}")
+                onDeleted()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -133,29 +162,76 @@ class ExpenseViewModel(
 
     fun restoreExpense(
         expense: Expense,
-        index: Int,
         onComplete: (Boolean) -> Unit = {}
     ) {
         viewModelScope.launch {
             try {
                 val restored = repository.addExpense(expense)
-                _uiState.update { state ->
-                    if (state is ExpenseUiState.Success) {
-                        val mutable = state.expenses.toMutableList()
-                        val insertAt = index.coerceIn(0, mutable.size)
-                        mutable.add(insertAt, restored)
-                        state.copy(expenses = mutable)
-                    } else {
-                        state
-                    }
-                }
-                Log.d(logTag, "Expense restored (Undo): ID=${restored.id}")
+                Log.d(logTag, "Expense restored (Undo) to API and Room: ID=${restored.id}")
                 onComplete(true)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.e(logTag, "Failed to restore expense", e)
                 onComplete(false)
+            }
+        }
+    }
+
+    fun setDefaultCurrency(currency: String) {
+        viewModelScope.launch {
+            settingsRepository.setDefaultCurrency(currency)
+        }
+    }
+
+    fun setThemeMode(themeMode: ThemeMode) {
+        viewModelScope.launch {
+            settingsRepository.setThemeMode(themeMode)
+        }
+    }
+
+    fun setMonthlyBudgetUsd(budgetUsd: Double) {
+        viewModelScope.launch {
+            settingsRepository.setMonthlyBudgetUsd(budgetUsd)
+        }
+    }
+
+    fun exportExpenses(onResult: (Result<ExportResult>) -> Unit) {
+        if (_isExporting.value) return
+        viewModelScope.launch {
+            _isExporting.value = true
+            try {
+                val allExpenses = repository.getAllExpensesOnce()
+                val result = csvExporter.export(allExpenses)
+                settingsRepository.setLastExportTimeMillis(result.exportedAtMillis)
+                onResult(Result.success(result))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(logTag, "Failed to export expenses", e)
+                onResult(Result.failure(e))
+            } finally {
+                _isExporting.value = false
+            }
+        }
+    }
+
+    companion object {
+        fun factory(context: Context): ViewModelProvider.Factory {
+            val appContext = context.applicationContext
+            return object : ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                    val dao = ExpenseDatabase.getInstance(appContext).expenseDao()
+                    val repository = ExpenseRepository(expenseDao = dao)
+                    val settingsRepository = SettingsRepository(appContext)
+                    val csvExporter = ExpenseCsvExporter(appContext)
+                    return ExpenseViewModel(
+                        repository = repository,
+                        settingsRepository = settingsRepository,
+                        csvExporter = csvExporter
+                    ) as T
+                }
             }
         }
     }

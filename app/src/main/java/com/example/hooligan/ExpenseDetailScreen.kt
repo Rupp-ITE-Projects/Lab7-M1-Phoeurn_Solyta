@@ -35,6 +35,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -71,7 +73,8 @@ fun ExpenseDetailScreen(
     expenses: List<Expense>,
     onBack: () -> Unit,
     onEdit: (Expense) -> Unit,
-    onDelete: (Expense) -> Unit
+    onDelete: (Expense) -> Unit,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
 ) {
     val expense = expenses.find { it.id == expenseId }
     var showDeleteDialog by remember { mutableStateOf(false) }
@@ -112,7 +115,8 @@ fun ExpenseDetailScreen(
                     titleContentColor = MaterialTheme.colorScheme.onBackground
                 )
             )
-        }
+        },
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
     ) { innerPadding ->
 
         if (expense == null) {
@@ -284,8 +288,8 @@ fun ExpenseDetailScreen(
                     onClick = { onEdit(expense) },
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = NavyInk,
-                        contentColor = Color.White
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
                     ),
                     modifier = Modifier
                         .weight(1f)

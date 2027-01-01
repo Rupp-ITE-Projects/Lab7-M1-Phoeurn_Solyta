@@ -3,6 +3,7 @@ package com.example.hooligan
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
@@ -11,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.hooligan.data.ThemeMode
 import com.example.hooligan.ui.theme.HooliganTheme
 import kotlinx.coroutines.launch
 
@@ -20,13 +22,22 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         setContent {
-            HooliganTheme {
-                val expenseViewModel: ExpenseViewModel = viewModel()
-                val uiState by expenseViewModel.uiState.collectAsStateWithLifecycle()
-                val currentExpenses = (uiState as? ExpenseUiState.Success)?.expenses.orEmpty()
+            val expenseViewModel: ExpenseViewModel = viewModel(
+                factory = ExpenseViewModel.factory(applicationContext)
+            )
+            val uiState by expenseViewModel.uiState.collectAsStateWithLifecycle()
 
+            val useDarkTheme = when (uiState.settings.themeMode) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+
+            HooliganTheme(darkTheme = useDarkTheme) {
+                val currentExpenses = uiState.expenses
                 val coroutineScope = rememberCoroutineScope()
-                val snackbarHostState = remember { SnackbarHostState() }
+                val dashboardSnackbarHostState = remember { SnackbarHostState() }
+                val settingsSnackbarHostState = remember { SnackbarHostState() }
 
                 val availableCategories = listOf(
                     getString(R.string.cat_food),
@@ -40,25 +51,24 @@ class MainActivity : ComponentActivity() {
                 fun handleDelete(expenseToDelete: Expense, popBack: Boolean = false) {
                     expenseViewModel.deleteExpense(
                         expense = expenseToDelete,
-                        onDeleted = { removedIndex ->
+                        onDeleted = {
                             if (popBack && backStack.size > 1) {
                                 backStack.removeLastOrNull()
                             }
                             coroutineScope.launch {
-                                snackbarHostState.currentSnackbarData?.dismiss()
-                                val result = snackbarHostState.showSnackbar(
+                                dashboardSnackbarHostState.currentSnackbarData?.dismiss()
+                                val result = dashboardSnackbarHostState.showSnackbar(
                                     message = getString(R.string.msg_expense_deleted),
                                     actionLabel = getString(R.string.action_undo),
                                     duration = SnackbarDuration.Short
                                 )
                                 if (result == SnackbarResult.ActionPerformed) {
                                     expenseViewModel.restoreExpense(
-                                        expense = expenseToDelete,
-                                        index = removedIndex
+                                        expense = expenseToDelete
                                     ) { restored ->
                                         if (!restored) {
                                             coroutineScope.launch {
-                                                snackbarHostState.showSnackbar(
+                                                dashboardSnackbarHostState.showSnackbar(
                                                     message = getString(R.string.msg_action_failed),
                                                     duration = SnackbarDuration.Short
                                                 )
@@ -70,7 +80,7 @@ class MainActivity : ComponentActivity() {
                         },
                         onError = {
                             coroutineScope.launch {
-                                snackbarHostState.showSnackbar(
+                                dashboardSnackbarHostState.showSnackbar(
                                     message = getString(R.string.msg_action_failed),
                                     duration = SnackbarDuration.Short
                                 )
@@ -101,10 +111,58 @@ class MainActivity : ComponentActivity() {
                                 onDeleteExpense = { expenseToDelete ->
                                     handleDelete(expenseToDelete, popBack = false)
                                 },
-                                onRetry = {
-                                    expenseViewModel.loadExpenses()
+                                onOpenSettings = {
+                                    backStack.add(NavKey.Settings)
                                 },
-                                snackbarHostState = snackbarHostState
+                                onRetry = {
+                                    expenseViewModel.refreshExpenses()
+                                },
+                                snackbarHostState = dashboardSnackbarHostState
+                            )
+                        }
+
+                        is NavKey.Settings -> {
+                            SettingsScreen(
+                                settings = uiState.settings,
+                                isExporting = uiState.isExporting,
+                                onBack = {
+                                    backStack.removeLastOrNull()
+                                },
+                                onCurrencyChange = { currency ->
+                                    expenseViewModel.setDefaultCurrency(currency)
+                                },
+                                onThemeChange = { themeMode ->
+                                    expenseViewModel.setThemeMode(themeMode)
+                                },
+                                onMonthlyBudgetChange = { budgetUsd ->
+                                    expenseViewModel.setMonthlyBudgetUsd(budgetUsd)
+                                },
+                                onExportClick = {
+                                    expenseViewModel.exportExpenses { result ->
+                                        coroutineScope.launch {
+                                            settingsSnackbarHostState.currentSnackbarData?.dismiss()
+                                            result.fold(
+                                                onSuccess = { exportResult ->
+                                                    settingsSnackbarHostState.showSnackbar(
+                                                        message = getString(
+                                                            R.string.msg_export_success,
+                                                            exportResult.exportedCount,
+                                                            exportResult.downloadsLocation
+                                                        ),
+                                                        duration = SnackbarDuration.Long
+                                                    )
+                                                },
+                                                onFailure = {
+                                                    settingsSnackbarHostState.showSnackbar(
+                                                        message = getString(R.string.msg_export_failed),
+                                                        duration = SnackbarDuration.Short
+                                                    )
+                                                }
+                                            )
+                                        }
+                                    }
+                                },
+                                snackbarHostState = settingsSnackbarHostState
                             )
                         }
 
@@ -120,7 +178,8 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onDelete = { expenseToDelete ->
                                     handleDelete(expenseToDelete, popBack = true)
-                                }
+                                },
+                                snackbarHostState = dashboardSnackbarHostState
                             )
                         }
 
@@ -130,6 +189,7 @@ class MainActivity : ComponentActivity() {
                                 expenseId = navKey.expenseId,
                                 expenses = currentExpenses,
                                 categories = availableCategories,
+                                defaultCurrency = uiState.settings.defaultCurrency,
                                 onBack = {
                                     backStack.removeLastOrNull()
                                 },
@@ -140,14 +200,14 @@ class MainActivity : ComponentActivity() {
                                                 backStack.removeLastOrNull()
                                             }
                                             coroutineScope.launch {
-                                                snackbarHostState.showSnackbar(
+                                                dashboardSnackbarHostState.showSnackbar(
                                                     message = getString(R.string.msg_expense_saved),
                                                     duration = SnackbarDuration.Short
                                                 )
                                             }
                                         } else {
                                             coroutineScope.launch {
-                                                snackbarHostState.showSnackbar(
+                                                dashboardSnackbarHostState.showSnackbar(
                                                     message = getString(R.string.msg_action_failed),
                                                     duration = SnackbarDuration.Short
                                                 )
@@ -160,7 +220,8 @@ class MainActivity : ComponentActivity() {
                                     } else {
                                         expenseViewModel.addExpense(savedExpense, onSaveComplete)
                                     }
-                                }
+                                },
+                                snackbarHostState = dashboardSnackbarHostState
                             )
                         }
                     }

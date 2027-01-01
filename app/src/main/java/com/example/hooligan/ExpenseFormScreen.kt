@@ -42,6 +42,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -69,14 +71,15 @@ import java.time.format.DateTimeFormatter
 import java.util.UUID
 
 class ExpenseFormState(
-    val initialExpense: Expense? = null
+    val initialExpense: Expense? = null,
+    val defaultCurrency: String = "KHR"
 ) {
     var amount by mutableStateOf(
         initialExpense?.let {
             if (it.amount % 1.0 == 0.0) it.amount.toLong().toString() else it.amount.toString()
         } ?: ""
     )
-    var currency by mutableStateOf(initialExpense?.currency ?: "KHR")
+    var currency by mutableStateOf(initialExpense?.currency ?: defaultCurrency)
     var category by mutableStateOf(initialExpense?.category ?: "")
     var date by mutableStateOf(initialExpense?.date ?: LocalDate.now())
     var remark by mutableStateOf(initialExpense?.remark ?: "")
@@ -114,7 +117,7 @@ class ExpenseFormState(
             val initialAmountStr = initialExpense?.let {
                 if (it.amount % 1.0 == 0.0) it.amount.toLong().toString() else it.amount.toString()
             } ?: ""
-            val initialCurrency = initialExpense?.currency ?: "KHR"
+            val initialCurrency = initialExpense?.currency ?: defaultCurrency
             val initialCategory = initialExpense?.category ?: ""
             val initialDate = initialExpense?.date ?: LocalDate.now()
             val initialRemark = initialExpense?.remark ?: ""
@@ -133,8 +136,10 @@ fun ExpenseFormScreen(
     expenseId: String?,
     expenses: List<Expense>,
     categories: List<String>,
+    defaultCurrency: String = "KHR",
     onBack: () -> Unit,
-    onSave: (Expense) -> Unit
+    onSave: (Expense) -> Unit,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
 ) {
     val existingExpense = if (expenseId != null) expenses.find { it.id == expenseId } else null
     val focusManager = LocalFocusManager.current
@@ -190,7 +195,7 @@ fun ExpenseFormScreen(
         return
     }
 
-    val formState = remember(expenseId) { ExpenseFormState(existingExpense) }
+    val formState = remember(expenseId, defaultCurrency) { ExpenseFormState(existingExpense, defaultCurrency) }
     var showDiscardDialog by remember { mutableStateOf(false) }
 
     val handleBackAttempt = {
@@ -250,7 +255,8 @@ fun ExpenseFormScreen(
                     titleContentColor = MaterialTheme.colorScheme.onBackground
                 )
             )
-        }
+        },
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -515,8 +521,8 @@ fun ExpenseFormScreen(
                 enabled = formState.isFormValid,
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = NavyInk,
-                    contentColor = Color.White,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
                     disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                     disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
                 ),

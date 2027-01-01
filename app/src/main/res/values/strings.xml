@@ -48,4 +48,35 @@
     <string name="error_load_message">Could not load your expenses. Check your connection and try again.</string>
     <string name="action_retry">Retry</string>
     <string name="msg_action_failed">Request failed. Please check your connection.</string>
+
+    <!-- Lab 7: Offline, Settings, Budget, Export -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_preferences_section">Preferences</string>
+    <string name="settings_budget_section">Monthly Budget</string>
+    <string name="settings_export_section">Export Data</string>
+    <string name="settings_default_currency">Default currency</string>
+    <string name="settings_default_currency_desc">Used for dashboard totals and budget</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_monthly_budget">Monthly budget (USD)</string>
+    <string name="settings_monthly_budget_hint">Enter monthly budget in USD</string>
+    <string name="settings_export_expenses">Export expenses</string>
+    <string name="settings_export_desc">Write all expenses to CSV in Downloads</string>
+    <string name="action_export">Export</string>
+    <string name="settings_last_export">Last export</string>
+    <string name="settings_last_export_never">Never</string>
+    <string name="msg_export_success">Exported %1$d expenses to %2$s</string>
+    <string name="msg_export_failed">Export failed. Please try again.</string>
+
+    <string name="budget_left_title">Budget left this month</string>
+    <string name="budget_over_title">Over budget this month</string>
+    <string name="budget_over_badge">Over budget</string>
+    <string name="budget_on_track_badge">On track</string>
+    <string name="budget_spent_of">Spent %1$s of %2$s</string>
+    <string name="budget_over_by">Over by %1$s</string>
+
+    <string name="msg_sync_failed">Could not load from server. Showing saved expenses.</string>
+    <string name="msg_syncing">Refreshing expenses…</string>
 </resources>

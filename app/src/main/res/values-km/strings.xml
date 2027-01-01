@@ -50,4 +50,35 @@
     <string name="error_load_message">មិនអាចផ្ទុកការចំណាយបានទេ។ សូមពិនិត្យការតភ្ជាប់អ៊ីនធឺណិត ហើយព្យាយាមម្តងទៀត។</string>
     <string name="action_retry">ព្យាយាមម្តងទៀត</string>
     <string name="msg_action_failed">សំណើបានបរាជ័យ។ សូមពិនិត្យការតភ្ជាប់របស់អ្នក។</string>
+
+    <!-- Lab 7: Offline, Settings, Budget, Export -->
+    <string name="settings_title">ការកំណត់</string>
+    <string name="settings_preferences_section">ចំណូលចិត្ត</string>
+    <string name="settings_budget_section">ថវិកាប្រចាំខែ</string>
+    <string name="settings_export_section">ការនាំចេញទិន្នន័យ</string>
+    <string name="settings_default_currency">រូបិយប័ណ្ណលំនាំដើម</string>
+    <string name="settings_default_currency_desc">ប្រើសម្រាប់សរុប និងថវិកាលើផ្ទាំងគ្រប់គ្រង</string>
+    <string name="settings_theme">រូបរាង</string>
+    <string name="settings_theme_system">ប្រព័ន្ធ</string>
+    <string name="settings_theme_light">ភ្លឺ</string>
+    <string name="settings_theme_dark">ងងឹត</string>
+    <string name="settings_monthly_budget">ថវិកាប្រចាំខែ (USD)</string>
+    <string name="settings_monthly_budget_hint">បញ្ចូលថវិកាប្រចាំខែជា USD</string>
+    <string name="settings_export_expenses">នាំចេញការចំណាយ</string>
+    <string name="settings_export_desc">រក្សាទុកការចំណាយទាំងអស់ជា CSV ទៅ Downloads</string>
+    <string name="action_export">នាំចេញ</string>
+    <string name="settings_last_export">ការនាំចេញចុងក្រោយ</string>
+    <string name="settings_last_export_never">មិនទាន់មាន</string>
+    <string name="msg_export_success">បាននាំចេញការចំណាយ %1$d ទៅ %2$s</string>
+    <string name="msg_export_failed">ការនាំចេញបានបរាជ័យ។ សូមព្យាយាមម្តងទៀត។</string>
+
+    <string name="budget_left_title">ថវិកានៅសល់ខែនេះ</string>
+    <string name="budget_over_title">លើសថវិកាខែនេះ</string>
+    <string name="budget_over_badge">លើសថវិកា</string>
+    <string name="budget_on_track_badge">ក្នុងកម្រិត</string>
+    <string name="budget_spent_of">បានចំណាយ %1$s ក្នុងចំណោម %2$s</string>
+    <string name="budget_over_by">លើស %1$s</string>
+
+    <string name="msg_sync_failed">មិនអាចផ្ទុកពីម៉ាស៊ីនមេបានទេ។ កំពុងបង្ហាញការចំណាយដែលបានរក្សាទុក។</string>
+    <string name="msg_syncing">កំពុងផ្ទុកការចំណាយ…</string>
 </resources>

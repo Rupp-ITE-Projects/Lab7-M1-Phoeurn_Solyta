@@ -19,19 +19,21 @@ import androidx.compose.ui.Modifier
 
 sealed interface NavKey {
     data object Dashboard : NavKey
+    data object Settings : NavKey
     data class Detail(val expenseId: String) : NavKey
     data class Form(val expenseId: String? = null) : NavKey // null = Add, non-null = Edit
 }
 
-
 private fun navKeyToString(key: NavKey): String = when (key) {
     is NavKey.Dashboard -> "dashboard"
+    is NavKey.Settings -> "settings"
     is NavKey.Detail -> "detail:${key.expenseId}"
     is NavKey.Form -> if (key.expenseId != null) "form:${key.expenseId}" else "form"
 }
 
 private fun stringToNavKey(str: String): NavKey = when {
     str == "dashboard" -> NavKey.Dashboard
+    str == "settings" -> NavKey.Settings
     str.startsWith("detail:") -> NavKey.Detail(str.removePrefix("detail:"))
     str.startsWith("form:") -> NavKey.Form(str.removePrefix("form:"))
     str == "form" -> NavKey.Form(null)
@@ -57,7 +59,6 @@ fun NavDisplay(
     modifier: Modifier = Modifier,
     content: @Composable (NavKey) -> Unit
 ) {
-    // Intercept hardware / gesture back button
     BackHandler(enabled = backStack.size > 1) {
         onBack()
     }
@@ -68,8 +69,14 @@ fun NavDisplay(
         AnimatedContent(
             targetState = currentKey,
             transitionSpec = {
-                // Detail screen slides in from right and slides out to right
-                if (targetState is NavKey.Detail || (targetState is NavKey.Form && initialState is NavKey.Detail)) {
+                val isForward = targetState is NavKey.Detail ||
+                    targetState is NavKey.Settings ||
+                    (targetState is NavKey.Form && initialState !is NavKey.Form)
+                val isBack = initialState is NavKey.Detail ||
+                    initialState is NavKey.Settings ||
+                    initialState is NavKey.Form
+
+                if (isForward) {
                     slideInHorizontally(
                         initialOffsetX = { fullWidth -> fullWidth },
                         animationSpec = tween(350)
@@ -77,7 +84,7 @@ fun NavDisplay(
                         targetOffsetX = { fullWidth -> -fullWidth / 3 },
                         animationSpec = tween(350)
                     )
-                } else if (initialState is NavKey.Detail || initialState is NavKey.Form) {
+                } else if (isBack) {
                     slideInHorizontally(
                         initialOffsetX = { fullWidth -> -fullWidth / 3 },
                         animationSpec = tween(350)
